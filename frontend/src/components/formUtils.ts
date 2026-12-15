@@ -61,7 +61,7 @@ export function formFromCuestionario(c: Cuestionario): FormState {
       respuestas: p.respuestas.map((r) => ({
         key: uid('r'),
         texto: r.texto,
-        es_correcta: r.es_correcta,
+        es_correcta: r.es_correcta ?? false,
       })),
     })),
   };
