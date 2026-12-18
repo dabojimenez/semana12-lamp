@@ -4,9 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Cuestionario;
 use App\Models\Intento;
-use App\Models\IntentoRespuesta;
-use App\Models\Pregunta;
-use App\Models\Respuesta;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
