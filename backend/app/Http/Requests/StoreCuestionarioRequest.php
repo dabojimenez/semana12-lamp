@@ -31,7 +31,7 @@ class StoreCuestionarioRequest extends FormRequest
     {
         $validator->after(function (Validator $validator) {
             $preguntas = $this->input('preguntas', []);
-            if (!is_array($preguntas)) {
+            if (! is_array($preguntas)) {
                 return;
             }
             foreach ($preguntas as $i => $pregunta) {
