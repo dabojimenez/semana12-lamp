@@ -26,4 +26,9 @@ class Cuestionario extends Model
     {
         return $this->hasMany(Pregunta::class)->orderBy('orden');
     }
+
+    public function intentos(): HasMany
+    {
+        return $this->hasMany(Intento::class);
+    }
 }

@@ -7,17 +7,27 @@ use App\Http\Requests\StoreCuestionarioRequest;
 use App\Http\Requests\UpdateCuestionarioRequest;
 use App\Http\Resources\CuestionarioResource;
 use App\Models\Cuestionario;
-use App\Models\Pregunta;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class CuestionarioController extends Controller
 {
-    public function index()
+    private function authUser(Request $request)
     {
-        $cuestionarios = Cuestionario::withCount('preguntas')->orderByDesc('id')->get();
+        return $request->user() ?? Auth::guard('sanctum')->user();
+    }
 
-        return CuestionarioResource::collection($cuestionarios);
+    public function index(Request $request)
+    {
+        $query = Cuestionario::withCount(['preguntas', 'intentos'])->orderByDesc('id');
+
+        if (! $this->authUser($request)) {
+            $query->whereNotNull('fecha_publicacion');
+        }
+
+        return CuestionarioResource::collection($query->get());
     }
 
     public function store(StoreCuestionarioRequest $request): JsonResponse
@@ -37,16 +47,20 @@ class CuestionarioController extends Controller
         });
 
         $cuestionario->load('preguntas.respuestas');
-        $cuestionario->loadCount('preguntas');
+        $cuestionario->loadCount(['preguntas', 'intentos']);
 
         return (new CuestionarioResource($cuestionario))
             ->response()
             ->setStatusCode(201);
     }
 
-    public function show(Cuestionario $cuestionario): CuestionarioResource
+    public function show(Request $request, Cuestionario $cuestionario): CuestionarioResource|JsonResponse
     {
-        $cuestionario->load('preguntas.respuestas')->loadCount('preguntas');
+        if (! $this->authUser($request) && is_null($cuestionario->fecha_publicacion)) {
+            return response()->json(['message' => 'No autorizado.'], 403);
+        }
+
+        $cuestionario->load('preguntas.respuestas')->loadCount(['preguntas', 'intentos']);
 
         return new CuestionarioResource($cuestionario);
     }
@@ -69,7 +83,7 @@ class CuestionarioController extends Controller
             }
         });
 
-        $cuestionario->load('preguntas.respuestas')->loadCount('preguntas');
+        $cuestionario->load('preguntas.respuestas')->loadCount(['preguntas', 'intentos']);
 
         return new CuestionarioResource($cuestionario);
     }
@@ -79,6 +93,71 @@ class CuestionarioController extends Controller
         $cuestionario->delete();
 
         return response()->json(null, 204);
+    }
+
+    public function resolver(Request $request, Cuestionario $cuestionario): JsonResponse
+    {
+        if (! $this->authUser($request) && is_null($cuestionario->fecha_publicacion)) {
+            return response()->json(['message' => 'No autorizado.'], 403);
+        }
+
+        $data = $request->validate([
+            'respuestas' => ['required', 'array'],
+            'respuestas.*.pregunta_id' => ['required', 'integer', 'distinct'],
+            'respuestas.*.respuesta_id' => ['required', 'integer'],
+        ]);
+
+        $cuestionario->load('preguntas.respuestas');
+
+        $preguntas = $cuestionario->preguntas;
+        $byPregunta = collect($data['respuestas'])->keyBy('pregunta_id');
+
+        $detalle = [];
+        $correctas = 0;
+
+        foreach ($preguntas as $pregunta) {
+            $seleccion = $byPregunta->get($pregunta->id);
+            $respuestaSeleccionadaId = $seleccion['respuesta_id'] ?? null;
+            $respuestaCorrecta = $pregunta->respuestas->firstWhere('es_correcta', true);
+            $respuestaSeleccionada = $pregunta->respuestas->firstWhere('id', $respuestaSeleccionadaId);
+            $esCorrecta = $respuestaCorrecta && $respuestaSeleccionadaId === $respuestaCorrecta->id;
+
+            if ($esCorrecta) {
+                $correctas++;
+            }
+
+            $detalle[] = [
+                'pregunta_id' => $pregunta->id,
+                'enunciado' => $pregunta->enunciado,
+                'respuesta_seleccionada_id' => $respuestaSeleccionada?->id,
+                'respuesta_seleccionada_texto' => $respuestaSeleccionada?->texto,
+                'respuesta_correcta_id' => $respuestaCorrecta?->id,
+                'respuesta_correcta_texto' => $respuestaCorrecta?->texto,
+                'es_correcta' => $esCorrecta,
+            ];
+        }
+
+        $total = $preguntas->count();
+        $puntaje = $total > 0 ? (int) round(($correctas / $total) * 100) : 0;
+
+        $cuestionario->intentos()->create([
+            'total' => $total,
+            'correctas' => $correctas,
+            'puntaje' => $puntaje,
+        ]);
+
+        $intentosCount = $cuestionario->intentos()->count();
+
+        return response()->json([
+            'data' => [
+                'cuestionario_id' => $cuestionario->id,
+                'total' => $total,
+                'correctas' => $correctas,
+                'puntaje' => $puntaje,
+                'intentos_count' => $intentosCount,
+                'detalle' => $detalle,
+            ],
+        ]);
     }
 
     private function syncPreguntas(Cuestionario $cuestionario, array $preguntas): void
