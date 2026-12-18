@@ -3,6 +3,9 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CuestionarioController;
 use App\Http\Controllers\Api\PreguntaController;
+use App\Http\Resources\PreguntaResource;
+use App\Models\Cuestionario;
+use App\Models\Pregunta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -30,8 +33,9 @@ Route::post('/cuestionarios/{cuestionario}/resolver', [CuestionarioController::c
 
 // Alias de compatibilidad con el plan (Etapa 2): /api/preguntas y /api/envios
 Route::get('/preguntas', function () {
-    $preguntas = \App\Models\Pregunta::with('respuestas')->orderBy('id')->get();
-    return \App\Http\Resources\PreguntaResource::collection($preguntas);
+    $preguntas = Pregunta::with('respuestas')->orderBy('id')->get();
+
+    return PreguntaResource::collection($preguntas);
 });
 
 Route::post('/envios', function (Request $request, CuestionarioController $controller) {
@@ -42,7 +46,7 @@ Route::post('/envios', function (Request $request, CuestionarioController $contr
         'respuestas.*.respuesta_id' => ['required', 'integer'],
     ]);
 
-    $cuestionario = \App\Models\Cuestionario::findOrFail($data['cuestionario_id']);
+    $cuestionario = Cuestionario::findOrFail($data['cuestionario_id']);
     $sub = Request::create('/', 'POST', ['respuestas' => $data['respuestas']]);
     $sub->setUserResolver(fn () => $request->user());
 

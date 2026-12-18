@@ -27,7 +27,7 @@ class UpdatePreguntaRequest extends FormRequest
     {
         $validator->after(function (Validator $validator) {
             $respuestas = $this->input('respuestas');
-            if (!is_array($respuestas)) {
+            if (! is_array($respuestas)) {
                 return;
             }
             $correctas = collect($respuestas)->filter(function ($r) {
