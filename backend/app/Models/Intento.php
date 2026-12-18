@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Intento extends Model
 {
@@ -28,5 +29,10 @@ class Intento extends Model
     public function cuestionario(): BelongsTo
     {
         return $this->belongsTo(Cuestionario::class);
+    }
+
+    public function detalle(): HasMany
+    {
+        return $this->hasMany(IntentoRespuesta::class);
     }
 }

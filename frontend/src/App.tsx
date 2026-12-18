@@ -16,6 +16,11 @@ import type { FormState } from './components/formUtils';
 import type { Cuestionario, ResolverResultado, User } from './types';
 
 type View = 'detail' | 'create' | 'edit' | 'login';
+type Route = 'admin' | 'encuesta';
+
+function getRoute(): Route {
+  return window.location.pathname.startsWith('/admin') ? 'admin' : 'encuesta';
+}
 
 function formatDate(value: string | null | undefined) {
   if (!value) return 'Sin fecha';
@@ -36,10 +41,11 @@ function getInitialSelectedId(): number | null {
 }
 
 function shareUrlFor(id: number) {
-  return `${window.location.origin}${window.location.pathname}?cuestionario=${id}`;
+  return `${window.location.origin}/encuesta?cuestionario=${id}`;
 }
 
 export default function App() {
+  const [route, setRoute] = useState<Route>(getRoute);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
@@ -105,6 +111,12 @@ export default function App() {
   }
 
   useEffect(() => {
+    const onPop = () => setRoute(getRoute());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
     async function bootstrap() {
       const token = getToken();
       if (token) {
@@ -133,10 +145,11 @@ export default function App() {
       return;
     }
     if (view === 'create' || view === 'login') return;
-    window.history.replaceState(null, '', `?cuestionario=${selectedId}`);
+    const base = route === 'admin' ? '/admin' : '/encuesta';
+    window.history.replaceState(null, '', `${base}?cuestionario=${selectedId}`);
     void loadDetail(selectedId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  }, [selectedId, route]);
 
   useEffect(() => {
     // reset quiz when switching cuestionario
@@ -170,6 +183,14 @@ export default function App() {
     setLoginError(null);
     setNotice(null);
     setView('login');
+  }
+
+  function goRoute(next: Route) {
+    const base = next === 'admin' ? '/admin' : '/encuesta';
+    window.history.pushState({}, '', base);
+    setRoute(next);
+    setView('detail');
+    setNotice(null);
   }
 
   async function handleLogin(email: string, password: string) {
@@ -346,6 +367,10 @@ export default function App() {
           </p>
         </div>
         <div className="header-actions">
+          <nav className="route-nav" aria-label="Secciones">
+            <button type="button" className={`btn btn-ghost btn-sm${route === 'encuesta' ? ' is-active' : ''}`} onClick={() => goRoute('encuesta')}>Encuesta</button>
+            <button type="button" className={`btn btn-ghost btn-sm${route === 'admin' ? ' is-active' : ''}`} onClick={() => goRoute('admin')}>Admin</button>
+          </nav>
           {isOwner ? (
             <>
               <span className="user-badge" title={user.email}>

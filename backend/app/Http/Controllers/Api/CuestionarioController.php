@@ -111,6 +111,23 @@ class CuestionarioController extends Controller
 
         $preguntas = $cuestionario->preguntas;
         $byPregunta = collect($data['respuestas'])->keyBy('pregunta_id');
+        $preguntaIds = $preguntas->pluck('id');
+
+        $invalidas = $byPregunta->keys()->filter(fn ($id) => ! $preguntaIds->contains($id));
+        $respuestasInvalidas = collect($data['respuestas'])->filter(function ($r) use ($preguntas) {
+            $p = $preguntas->firstWhere('id', $r['pregunta_id']);
+
+            return ! $p || ! $p->respuestas->pluck('id')->contains($r['respuesta_id']);
+        });
+
+        if ($invalidas->isNotEmpty() || $respuestasInvalidas->isNotEmpty()) {
+            return response()->json(['message' => 'Una o mas respuestas no pertenecen a este cuestionario.'], 422);
+        }
+
+        $faltantes = $preguntaIds->diff($byPregunta->keys());
+        if ($faltantes->isNotEmpty()) {
+            return response()->json(['message' => 'Debes responder todas las preguntas.'], 422);
+        }
 
         $detalle = [];
         $correctas = 0;
@@ -129,6 +146,7 @@ class CuestionarioController extends Controller
             $detalle[] = [
                 'pregunta_id' => $pregunta->id,
                 'enunciado' => $pregunta->enunciado,
+                'texto_pregunta' => $pregunta->enunciado,
                 'respuesta_seleccionada_id' => $respuestaSeleccionada?->id,
                 'respuesta_seleccionada_texto' => $respuestaSeleccionada?->texto,
                 'respuesta_correcta_id' => $respuestaCorrecta?->id,
@@ -140,16 +158,31 @@ class CuestionarioController extends Controller
         $total = $preguntas->count();
         $puntaje = $total > 0 ? (int) round(($correctas / $total) * 100) : 0;
 
-        $cuestionario->intentos()->create([
-            'total' => $total,
-            'correctas' => $correctas,
-            'puntaje' => $puntaje,
-        ]);
+        $intento = DB::transaction(function () use ($cuestionario, $total, $correctas, $puntaje, $detalle) {
+            $intento = $cuestionario->intentos()->create([
+                'total' => $total,
+                'correctas' => $correctas,
+                'puntaje' => $puntaje,
+            ]);
+
+            foreach ($detalle as $row) {
+                $intento->detalle()->create([
+                    'pregunta_id' => $row['pregunta_id'],
+                    'texto_pregunta' => $row['texto_pregunta'],
+                    'respuesta_id' => $row['respuesta_seleccionada_id'],
+                    'texto_respuesta' => $row['respuesta_seleccionada_texto'],
+                    'es_correcta' => $row['es_correcta'],
+                ]);
+            }
+
+            return $intento;
+        });
 
         $intentosCount = $cuestionario->intentos()->count();
 
         return response()->json([
             'data' => [
+                'intento_id' => $intento->id,
                 'cuestionario_id' => $cuestionario->id,
                 'total' => $total,
                 'correctas' => $correctas,
