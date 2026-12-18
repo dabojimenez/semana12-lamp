@@ -21,7 +21,7 @@ class CuestionarioController extends Controller
 
     public function index(Request $request)
     {
-        $query = Cuestionario::withCount('preguntas')->orderByDesc('id');
+        $query = Cuestionario::withCount(['preguntas', 'intentos'])->orderByDesc('id');
 
         if (! $this->authUser($request)) {
             $query->whereNotNull('fecha_publicacion');
@@ -47,7 +47,7 @@ class CuestionarioController extends Controller
         });
 
         $cuestionario->load('preguntas.respuestas');
-        $cuestionario->loadCount('preguntas');
+        $cuestionario->loadCount(['preguntas', 'intentos']);
 
         return (new CuestionarioResource($cuestionario))
             ->response()
@@ -60,7 +60,7 @@ class CuestionarioController extends Controller
             return response()->json(['message' => 'No autorizado.'], 403);
         }
 
-        $cuestionario->load('preguntas.respuestas')->loadCount('preguntas');
+        $cuestionario->load('preguntas.respuestas')->loadCount(['preguntas', 'intentos']);
 
         return new CuestionarioResource($cuestionario);
     }
@@ -83,7 +83,7 @@ class CuestionarioController extends Controller
             }
         });
 
-        $cuestionario->load('preguntas.respuestas')->loadCount('preguntas');
+        $cuestionario->load('preguntas.respuestas')->loadCount(['preguntas', 'intentos']);
 
         return new CuestionarioResource($cuestionario);
     }
@@ -138,13 +138,23 @@ class CuestionarioController extends Controller
         }
 
         $total = $preguntas->count();
+        $puntaje = $total > 0 ? (int) round(($correctas / $total) * 100) : 0;
+
+        $cuestionario->intentos()->create([
+            'total' => $total,
+            'correctas' => $correctas,
+            'puntaje' => $puntaje,
+        ]);
+
+        $intentosCount = $cuestionario->intentos()->count();
 
         return response()->json([
             'data' => [
                 'cuestionario_id' => $cuestionario->id,
                 'total' => $total,
                 'correctas' => $correctas,
-                'puntaje' => $total > 0 ? round(($correctas / $total) * 100) : 0,
+                'puntaje' => $puntaje,
+                'intentos_count' => $intentosCount,
                 'detalle' => $detalle,
             ],
         ]);

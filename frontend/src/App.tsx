@@ -28,12 +28,23 @@ function pluralPreguntas(count: number) {
   return `${count} ${count === 1 ? 'pregunta' : 'preguntas'}`;
 }
 
+function getInitialSelectedId(): number | null {
+  const raw = new URLSearchParams(window.location.search).get('cuestionario');
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function shareUrlFor(id: number) {
+  return `${window.location.origin}${window.location.pathname}?cuestionario=${id}`;
+}
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
   const [items, setItems] = useState<Cuestionario[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() => getInitialSelectedId());
   const [selected, setSelected] = useState<Cuestionario | null>(null);
   const [view, setView] = useState<View>('detail');
 
@@ -55,6 +66,8 @@ export default function App() {
   const [quizSubmitting, setQuizSubmitting] = useState(false);
   const [quizError, setQuizError] = useState<string | null>(null);
   const [quizResult, setQuizResult] = useState<ResolverResultado | null>(null);
+
+  const [copied, setCopied] = useState(false);
 
   async function loadList(selectId?: number | null) {
     setLoadingList(true);
@@ -120,6 +133,7 @@ export default function App() {
       return;
     }
     if (view === 'create' || view === 'login') return;
+    window.history.replaceState(null, '', `?cuestionario=${selectedId}`);
     void loadDetail(selectedId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
@@ -129,6 +143,7 @@ export default function App() {
     setAnswers({});
     setQuizResult(null);
     setQuizError(null);
+    setCopied(false);
   }, [selectedId]);
 
   function openCreate() {
@@ -279,6 +294,10 @@ export default function App() {
       const result = await resolverCuestionario(selected.id, payload);
       setQuizResult(result);
       setNotice(null);
+      if (typeof result.intentos_count === 'number') {
+        setSelected((prev) => (prev ? { ...prev, intentos_count: result.intentos_count } : prev));
+        setItems((prev) => prev.map((c) => (c.id === selected.id ? { ...c, intentos_count: result.intentos_count } : c)));
+      }
     } catch (err) {
       setQuizError(err instanceof Error ? err.message : 'No se pudo enviar el cuestionario.');
     } finally {
@@ -292,6 +311,18 @@ export default function App() {
     setQuizError(null);
   }
 
+  async function handleCopyShareLink() {
+    if (!selected) return;
+    const url = shareUrlFor(selected.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copia este enlace:', url);
+    }
+  }
+
   const showDetail = view === 'detail';
   const showCreate = view === 'create';
   const showEdit = view === 'edit';
@@ -299,6 +330,8 @@ export default function App() {
   const isOwner = !!user;
   const totalPreguntas = selected?.preguntas?.length ?? 0;
   const answeredCount = selected?.preguntas?.filter((p) => p.id != null && answers[p.id] != null).length ?? 0;
+  const isPublished = !!selected?.fecha_publicacion;
+  const shareUrl = selected ? shareUrlFor(selected.id) : '';
 
   return (
     <div className="app">
@@ -464,6 +497,41 @@ export default function App() {
                   ) : null}
                 </div>
               </div>
+
+              {isPublished ? (
+                <>
+                  <div className="info-cards" aria-label="Resumen del cuestionario">
+                    <div className="info-card is-primary">
+                      <p className="info-card-label">Personas que han respondido</p>
+                      <p className="info-card-value">{selected.intentos_count ?? 0}</p>
+                      <p className="info-card-note">Total de envíos registrados</p>
+                    </div>
+                    <div className="info-card">
+                      <p className="info-card-label">Preguntas</p>
+                      <p className="info-card-value">{totalPreguntas}</p>
+                      <p className="info-card-note">En este cuestionario</p>
+                    </div>
+                    <div className="info-card">
+                      <p className="info-card-label">Estado</p>
+                      <p className="info-card-value" style={{ fontSize: 18, lineHeight: '24px', marginTop: 2 }}>Publicado</p>
+                      <p className="info-card-note">{formatDate(selected.fecha_publicacion)}</p>
+                    </div>
+                  </div>
+                  <div className="share-row">
+                    <span className="share-label">Enlace para compartir:</span>
+                    <a className="share-link" href={shareUrl} target="_blank" rel="noreferrer">{shareUrl}</a>
+                    <button type="button" className="btn btn-secondary btn-sm share-copy" onClick={() => void handleCopyShareLink()}>
+                      {copied ? 'Copiado' : 'Copiar enlace'}
+                    </button>
+                  </div>
+                </>
+              ) : isOwner ? (
+                <div style={{ padding: '12px 20px 0' }}>
+                  <div className="banner-error" role="status" style={{ background: '#f8f7f4', color: 'var(--ink-muted)', borderColor: 'var(--border)' }}>
+                    Este cuestionario es un borrador. Asigna una fecha de publicación para obtener un enlace para compartir.
+                  </div>
+                </div>
+              ) : null}
 
               {isOwner ? (
                 <div className="questions">

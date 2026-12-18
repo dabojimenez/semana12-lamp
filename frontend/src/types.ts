@@ -18,6 +18,7 @@ export type Cuestionario = {
   descripcion: string | null;
   fecha_publicacion: string | null;
   preguntas_count?: number;
+  intentos_count?: number;
   preguntas?: Pregunta[];
   created_at?: string;
   updated_at?: string;
@@ -65,5 +66,6 @@ export type ResolverResultado = {
   total: number;
   correctas: number;
   puntaje: number;
+  intentos_count?: number;
   detalle: ResolverDetalle[];
 };
